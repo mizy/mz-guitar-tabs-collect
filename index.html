@@ -626,7 +626,7 @@ button:focus-visible, input:focus-visible {
 <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
 <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-title" content="我的吉他谱库">
-<meta name="x-build" content="3270b396">
+<meta name="x-build" content="86862fec">
 <style id="viewer-overrides">
 /* ==========================================================================
    暗色主题 + 阅读器工具栏重构（由 build-guitar-tabs-site.mjs 注入到 </head> 前）
@@ -724,6 +724,25 @@ button:focus-visible, input:focus-visible { outline: 3px solid rgba(217, 138, 85
 .viewer-actions .viewer-control,
 .viewer-actions .zoom-control { background: rgba(255, 255, 255, 0.09); }
 .viewer-actions .viewer-control.active { color: #1a1208; background: var(--accent); }
+
+/* 纵滚模式的自动滚动：默认只在 data-fit="vertical" 时出现（JS 用 hidden 控制）。
+   速度值用等宽数字，加减速时宽度不跳。 */
+.auto-scroll-control {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
+}
+.auto-scroll-control[hidden] { display: none; }
+.auto-scroll-speed {
+  min-width: 52px;
+  color: rgba(255, 255, 255, 0.78);
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  white-space: nowrap;
+}
 
 .viewer-page-status {
   min-width: 54px;
@@ -823,7 +842,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid rgba(217, 138, 85
     <div class="sidebar-header">
       <span class="library-name">🎸 <span id="libraryName">我的吉他谱库</span></span>
       <span class="library-stats" id="libraryStats"></span>
-      <span class="build-stamp" id="buildStamp">build 3270b396</span>
+      <span class="build-stamp" id="buildStamp">build 86862fec</span>
     </div>
     <div class="sidebar-nav" id="sidebarNav"></div>
   </nav>
@@ -878,6 +897,12 @@ button:focus-visible, input:focus-visible { outline: 3px solid rgba(217, 138, 85
         <button class="viewer-control" id="horizontalBtn" type="button" aria-label="横向并排阅读" aria-pressed="false">横排</button>
         <button class="viewer-control" id="verticalBtn" type="button" aria-label="竖直滚动阅读" aria-pressed="false">纵滚</button>
       </div>
+      <div class="auto-scroll-control" id="autoScrollControl" role="group" aria-label="自动滚动" hidden>
+        <button class="viewer-control" id="autoScrollBtn" type="button" aria-pressed="false" aria-label="自动滚动谱面">自动滚</button>
+        <button class="viewer-control" id="autoScrollSlower" type="button" aria-label="自动滚动减速">−</button>
+        <span class="auto-scroll-speed" id="autoScrollSpeed">40 px/s</span>
+        <button class="viewer-control" id="autoScrollFaster" type="button" aria-label="自动滚动加速">＋</button>
+      </div>
       <label class="zoom-control" id="zoomControl" for="zoomSlider">
         <span>缩放</span>
         <input id="zoomSlider" type="range" min="50" max="150" step="5" value="100" aria-label="谱面缩放比例（50%–150%）">
@@ -894,8 +919,8 @@ button:focus-visible, input:focus-visible { outline: 3px solid rgba(217, 138, 85
   <nav class="viewer-footer" id="viewerFooter" aria-label="页码导航"></nav>
 </div>
 
-<script src="prelude.3270b396.js" defer></script>
-<script src="app.3270b396.js" defer></script>
+<script src="prelude.86862fec.js" defer></script>
+<script src="app.86862fec.js" defer></script>
 
 </body>
 </html><!-- compact build complete -->

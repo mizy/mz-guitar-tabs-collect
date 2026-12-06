@@ -49,6 +49,11 @@ const DOM = {
   viewerPageStatus: document.getElementById("viewerPageStatus"),
   fullscreenBtn: document.getElementById("fullscreenBtn"),
   viewerToolbar: document.getElementById("viewerToolbar"),
+  autoScrollControl: document.getElementById("autoScrollControl"),
+  autoScrollBtn: document.getElementById("autoScrollBtn"),
+  autoScrollSlower: document.getElementById("autoScrollSlower"),
+  autoScrollFaster: document.getElementById("autoScrollFaster"),
+  autoScrollSpeed: document.getElementById("autoScrollSpeed"),
   viewerStage: document.getElementById("viewerStage"),
   viewerFooter: document.getElementById("viewerFooter"),
   navPrev: document.getElementById("navPrev"),
@@ -411,6 +416,7 @@ function openViewer(pageIndex, options) {
   state.viewerOpen = true;
   DOM.viewer.hidden = false;
   document.body.classList.add("viewer-open");
+  syncAutoScrollControl();
   updateViewer();
   showViewerBarsTemporarily();
 
@@ -433,6 +439,7 @@ function closeViewer(options) {
   if (document.fullscreenElement === DOM.viewer) {
     Promise.resolve(document.exitFullscreen()).catch(function() {});
   }
+  stopAutoScroll();
 
   state.viewerOpen = false;
   DOM.viewer.hidden = true;
@@ -636,6 +643,8 @@ function setFitMode(fitMode) {
   const supportsZoom = true;
   DOM.zoomControl.hidden = !supportsZoom;
   DOM.zoomSlider.disabled = !supportsZoom;
+  if (fitMode !== "vertical") stopAutoScroll();
+  syncAutoScrollControl();
   saveReadingMode(fitMode);
   resetZoom();
   if (state.viewerOpen) updateViewer();
@@ -963,6 +972,108 @@ function syncFullscreenButton() {
   DOM.fullscreenBtn.textContent = active ? "退出全屏" : "全屏";
 }
 
+/* ---- 纵滚模式自动滚动（2026-12-06 主人要求：自动滚动 + 可调速度） ----
+   实现要点：
+   - 只服务「纵滚」：切到别的排布立即停，控件也跟着藏起来
+   - 用 requestAnimationFrame 按「像素/秒」累计，不做固定 timer，掉帧也不影响速度
+   - 每帧都读当前 scrollTop，用户中途手动滚一下不会被拽回去
+   - 滚到底自动停，按钮回到「自动滚」 */
+const AUTO_SCROLL_SPEED_KEY = "personal-guitar-library.auto-scroll-speed.v1";
+const AUTO_SCROLL_MIN = 10;
+const AUTO_SCROLL_MAX = 120;
+const AUTO_SCROLL_STEP = 10;
+const AUTO_SCROLL_DEFAULT = 40;
+const autoScroll = { active: false, speed: AUTO_SCROLL_DEFAULT, raf: 0, lastTs: 0, carry: 0 };
+
+function clampAutoScrollSpeed(value) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return AUTO_SCROLL_DEFAULT;
+  const stepped = Math.round(number / AUTO_SCROLL_STEP) * AUTO_SCROLL_STEP;
+  return Math.min(AUTO_SCROLL_MAX, Math.max(AUTO_SCROLL_MIN, stepped));
+}
+
+function readAutoScrollSpeed() {
+  try {
+    const saved = Number(localStorage.getItem(AUTO_SCROLL_SPEED_KEY));
+    return saved ? clampAutoScrollSpeed(saved) : AUTO_SCROLL_DEFAULT;
+  } catch (error) {
+    return AUTO_SCROLL_DEFAULT;
+  }
+}
+
+function renderAutoScrollSpeed() {
+  if (DOM.autoScrollSpeed) DOM.autoScrollSpeed.textContent = autoScroll.speed + " px/s";
+  if (DOM.autoScrollBtn) DOM.autoScrollBtn.title = "自动滚动（" + autoScroll.speed + " px/s）";
+}
+
+function setAutoScrollSpeed(nextSpeed) {
+  autoScroll.speed = clampAutoScrollSpeed(nextSpeed);
+  renderAutoScrollSpeed();
+  try {
+    localStorage.setItem(AUTO_SCROLL_SPEED_KEY, String(autoScroll.speed));
+  } catch (error) {
+    /* 无痕模式写不了存储也不影响当前会话调速 */
+  }
+}
+
+function updateAutoScrollButton() {
+  if (!DOM.autoScrollBtn) return;
+  DOM.autoScrollBtn.classList.toggle("active", autoScroll.active);
+  DOM.autoScrollBtn.setAttribute("aria-pressed", String(autoScroll.active));
+  DOM.autoScrollBtn.textContent = autoScroll.active ? "暂停滚" : "自动滚";
+}
+
+function stopAutoScroll() {
+  autoScroll.active = false;
+  autoScroll.carry = 0;
+  autoScroll.lastTs = 0;
+  if (autoScroll.raf) window.cancelAnimationFrame(autoScroll.raf);
+  autoScroll.raf = 0;
+  updateAutoScrollButton();
+}
+
+function autoScrollTick(timestamp) {
+  if (!autoScroll.active) return;
+  if (!state.viewerOpen || state.fitMode !== "vertical") { stopAutoScroll(); return; }
+  const stage = DOM.viewerStage;
+  const maxScroll = stage.scrollHeight - stage.clientHeight;
+  if (maxScroll <= 1) { stopAutoScroll(); return; }
+  if (!autoScroll.lastTs) autoScroll.lastTs = timestamp;
+  /* 切后台再回来时 rAF 的时间差会很大，钳一下，避免一下跳半页 */
+  const elapsed = Math.min(timestamp - autoScroll.lastTs, 120);
+  autoScroll.lastTs = timestamp;
+  autoScroll.carry += autoScroll.speed * elapsed / 1000;
+  const step = Math.floor(autoScroll.carry);
+  if (step > 0) {
+    autoScroll.carry -= step;
+    stage.scrollTop = Math.min(maxScroll, stage.scrollTop + step);
+  }
+  if (stage.scrollTop >= maxScroll - 1) { stopAutoScroll(); return; }
+  autoScroll.raf = window.requestAnimationFrame(autoScrollTick);
+}
+
+function startAutoScroll() {
+  if (!state.viewerOpen || state.fitMode !== "vertical") return;
+  const stage = DOM.viewerStage;
+  if (stage.scrollHeight - stage.clientHeight <= 1) return;
+  autoScroll.active = true;
+  autoScroll.carry = 0;
+  autoScroll.lastTs = 0;
+  updateAutoScrollButton();
+  autoScroll.raf = window.requestAnimationFrame(autoScrollTick);
+}
+
+function toggleAutoScroll() {
+  if (autoScroll.active) { stopAutoScroll(); return; }
+  startAutoScroll();
+}
+
+function syncAutoScrollControl() {
+  if (DOM.autoScrollControl) DOM.autoScrollControl.hidden = state.fitMode !== "vertical";
+  renderAutoScrollSpeed();
+  updateAutoScrollButton();
+}
+
 function bindViewerGestures() {
   const touch = {
     startX: null,
@@ -1094,6 +1205,12 @@ function bindEvents() {
   DOM.fitPageBtn.addEventListener("click", function() { setFitMode("page"); });
   DOM.fullscreenBtn.addEventListener("click", toggleFullscreen);
   document.addEventListener("fullscreenchange", syncFullscreenButton);
+  autoScroll.speed = readAutoScrollSpeed();
+  renderAutoScrollSpeed();
+  syncAutoScrollControl();
+  DOM.autoScrollBtn.addEventListener("click", toggleAutoScroll);
+  DOM.autoScrollSlower.addEventListener("click", function() { setAutoScrollSpeed(autoScroll.speed - AUTO_SCROLL_STEP); });
+  DOM.autoScrollFaster.addEventListener("click", function() { setAutoScrollSpeed(autoScroll.speed + AUTO_SCROLL_STEP); });
   /* 浮层显隐改由「指针是否贴在上下边缘」决定：贴顶出工具条、贴底出页码条，中间两条都收 */
   DOM.viewer.addEventListener("pointermove", handleViewerEdgeMove);
   DOM.viewer.addEventListener("pointerdown", handleViewerEdgeMove);
