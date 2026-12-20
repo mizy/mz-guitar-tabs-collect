@@ -94,7 +94,7 @@ function getImageSource(imageId) {
 /* 网格与页卡只取缩略图；阅读器再取整页图。 */
 function getThumbSource(imageId) {
   const resolved = resolveImageId(imageId);
-  return THUMB_DIR && IMAGES[resolved] ? THUMB_DIR + resolved + ".webp" : getImageSource(imageId);
+  return THUMB_DIR && IMAGES[resolved] ? THUMB_DIR + resolved + "." + (IMAGE_FORMATS[resolved] || "webp") : getImageSource(imageId);
 }
 
 function getCurrentSong() {
